@@ -1,0 +1,11 @@
+# Отримання зображення 200
+curl http://localhost:3000/200 --output 200.jpg
+
+# Завантаження зображення вручну
+curl -X PUT --data-binary "@200.jpg" http://localhost:3000/200
+
+# Видалення зображення
+curl -X DELETE http://localhost:3000/200
+
+# Метод, який не дозволено
+curl -X POST http://localhost:3000/200
