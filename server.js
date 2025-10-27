@@ -2,8 +2,8 @@ const http = require('http');
 const fs = require('fs');
 const { Command } = require('commander');
 const path = require('path');
+const superagent = require('superagent'); // модуль для запиту до http.cat
 
-// Ініціалізація commander для аргументів командного рядка
 const program = new Command();
 
 program
@@ -13,31 +13,40 @@ program
 
 program.parse(process.argv);
 
-// Отримуємо параметри
 const { host, port, cache } = program.opts();
 
-// створюємо теку для кешу, якщо її нема
 if (!fs.existsSync(cache)) {
   fs.mkdirSync(cache);
 }
 
-// Підключаємо проміс-версію файлової системи
 const fsPromises = fs.promises;
 
-// Створюємо HTTP-сервер
 const server = http.createServer(async (req, res) => {
-  const code = req.url.slice(1); // наприклад, /200
+  const code = req.url.slice(1); 
   const filePath = path.join(cache, `${code}.jpg`);
 
   try {
     if (req.method === 'GET') {
-      // Прочитати картинку з кешу
-      const data = await fsPromises.readFile(filePath);
-      res.writeHead(200, { 'Content-Type': 'image/jpeg' });
-      res.end(data);
+      try {
+        const data = await fsPromises.readFile(filePath);
+        res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+        res.end(data);
+      } catch {
+        try {
+          const response = await superagent.get(`https://http.cat/${code}`).responseType('arraybuffer');
+          const img = response.body;
+
+          await fsPromises.writeFile(filePath, img);
+
+          res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+          res.end(img);
+        } catch {
+          res.writeHead(404);
+          res.end('Not Found');
+        }
+      }
 
     } else if (req.method === 'PUT') {
-      // Записати нову картинку у кеш
       const chunks = [];
       req.on('data', chunk => chunks.push(chunk));
       req.on('end', async () => {
@@ -47,25 +56,21 @@ const server = http.createServer(async (req, res) => {
       });
 
     } else if (req.method === 'DELETE') {
-      // Видалити картинку з кешу
       await fsPromises.unlink(filePath);
       res.writeHead(200);
       res.end('Deleted');
 
     } else {
-      // Якщо метод не підтримується
       res.writeHead(405);
       res.end('Method not allowed');
     }
 
   } catch (err) {
-    // Якщо файл не знайдено
     res.writeHead(404);
     res.end('Not Found');
   }
 });
 
-// Запуск сервера
 server.listen(port, host, () => {
   console.log(`Сервер запущено на http://${host}:${port}`);
 });
